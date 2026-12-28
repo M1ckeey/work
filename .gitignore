@@ -1,0 +1,30 @@
+# Planning / internal (not part of the release)
+_planning/
+
+# OS / editor cruft
+.DS_Store
+.vscode/
+.codex/
+.claude/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.env
+
+# Logs / outputs
+*.log
+
+# Local dependencies and experiment artifacts
+/sim-code/habitat/data/
+logs/
+saved_rgb_images/
+api_env.sh
+.env.*
+*.ckpt
+*.pth
+*.pt
+/sim-code/habitat/hl_src
+/sim-code/habitat/hs_src
+/sim-code/habitat/GroundingDINO
