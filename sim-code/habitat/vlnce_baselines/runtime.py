@@ -118,6 +118,8 @@ class NavigationRuntime(RobotActions):
 
             # Save continuous history images
             continuous.record(self, step, obs)
+            if self.topo is not None and step % self.history_interval == 0:
+                self.topo.record(step, obs[0]["rgb"])
 
             # =================================================================
             # 2. PLAN/DECIDE for step N (4-step navigation cycle):
@@ -260,13 +262,15 @@ class NavigationRuntime(RobotActions):
                         # Consume the feedback (don't repeat it forever)
                         self.agent.todo_verification_feedback = ""
 
+                    if self.topo is not None:
+                        self.topo.arrive(self.visited_targets)
                     decision = self.agent.navigate_or_backtrack(
                         instruction=self.instruction,
                         visited_targets=self.visited_targets,
                         feedback=combined_feedback,
                         episode_id=self.current_episode_id,
                         step=step,
-                        history_images=self.history_images if self.use_continuous_history else None
+                        history_images=self.history_images if self.use_continuous_history else self.topo
                     )
                     self.latest_la_output = decision
 

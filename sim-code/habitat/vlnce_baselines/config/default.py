@@ -80,6 +80,7 @@ _C.EVAL.BACKTRACK_SECOND_CHANCE = True
 _C.EVAL.DYNAMIC_QUEUE = True
 # The LA navigation history is a dense "every N steps a forward-view RGB" stream.
 _C.EVAL.USE_CONTINUOUS_HISTORY = True
+_C.EVAL.USE_TOPO_HISTORY = False
 # Step interval for sampling continuous-history RGB frames. Smaller value = denser
 # history (more LA input tokens, finer temporal context).
 _C.EVAL.HISTORY_INTERVAL = 2

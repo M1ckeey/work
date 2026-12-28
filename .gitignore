@@ -28,3 +28,5 @@ api_env.sh
 /sim-code/habitat/hl_src
 /sim-code/habitat/hs_src
 /sim-code/habitat/GroundingDINO
+
+/sim-code/habitat/.topo_deps/

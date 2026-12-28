@@ -129,6 +129,10 @@ class ZeroShotVlnEvaluatorMP(NavigationRuntime, BaseTrainer):
         self.total_waypoints = 0
 
         self.use_continuous_history = getattr(config.EVAL, 'USE_CONTINUOUS_HISTORY', True)
+        self.topo = None
+        if getattr(config.EVAL, "USE_TOPO_HISTORY", False):
+            from .memory.topo_v1 import TopoMemory
+            self.topo = TopoMemory()
         self.history_interval = getattr(config.EVAL, 'HISTORY_INTERVAL', 2)
         
         self.config.defrost()
@@ -425,6 +429,8 @@ class ZeroShotVlnEvaluatorMP(NavigationRuntime, BaseTrainer):
         # Reset target tracking
         self.visited_targets = []
         self.history_images = []
+        if self.topo is not None:
+            self.topo.reset()
         self.current_step = 0
         self.backtrack_steps = 0
         self.last_submitted_answer = None  # EQA: set when agent submits final answer

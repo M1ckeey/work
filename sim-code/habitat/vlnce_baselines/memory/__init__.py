@@ -3,6 +3,9 @@ from . import continuous, waypoint
 
 
 def history(self, visited_targets, history_images):
+    from .topo_v1 import TopoMemory
+    if isinstance(history_images, TopoMemory):
+        return history_images.history(self, visited_targets)
     history_content = []
     if history_images is not None:
         continuous.append_history(self, visited_targets, history_images, history_content)

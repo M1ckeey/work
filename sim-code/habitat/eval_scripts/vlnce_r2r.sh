@@ -2,15 +2,20 @@
 
 # Navigation memory mode
 HISTORY_MODE=${HISTORY_MODE:-continuous}
+topo_history=False
 case "$HISTORY_MODE" in
+    topo|topo_v1) HISTORY_MODE=topo_v1; continuous_history=False; topo_history=True ;;
     continuous) continuous_history=True ;;
     waypoint) continuous_history=False ;;
-    *) echo "Unsupported HISTORY_MODE: $HISTORY_MODE (expected continuous or waypoint)" >&2; exit 2 ;;
+    *) echo "Unsupported HISTORY_MODE: $HISTORY_MODE (expected continuous, waypoint, topo_v1 or topo)" >&2; exit 2 ;;
 esac
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
 source "${SCRIPT_DIR}/../api_env.sh" || exit 1
 
+if [[ "$HISTORY_MODE" == topo_v1 ]]; then
+    export PYTHONPATH="${SCRIPT_DIR}/../.topo_deps${PYTHONPATH:+:$PYTHONPATH}"
+fi
 export CUDA_VISIBLE_DEVICES=5
 export HF_HUB_OFFLINE=1
 export BERT_LOCAL_PATH=data/grounded_sam/bert-base-uncased
@@ -21,7 +26,7 @@ export EGL_PLATFORM=surfaceless
 unset DISPLAY
 
 TIMESTAMP=$(date +"%m%d-%H%M%S")_base_2
-if [[ "$HISTORY_MODE" == waypoint ]]; then TIMESTAMP="${TIMESTAMP%_base_2}_waypoint"; fi
+if [[ "$HISTORY_MODE" != continuous ]]; then TIMESTAMP="${TIMESTAMP%_base_2}_${HISTORY_MODE}"; fi
 mkdir -p logs
 LOG_FILE="logs/${TIMESTAMP}.log"
 
@@ -32,6 +37,7 @@ flag="--exp-name ${TIMESTAMP}
       --use-navdp
       --episode-file data/datasets/stratified_samples/vlnce_r2r.json
       EVAL.USE_CONTINUOUS_HISTORY ${continuous_history}
+      EVAL.USE_TOPO_HISTORY ${topo_history}
       NUM_ENVIRONMENTS 1
       TRAINER_NAME ZS-Evaluator-mp
       TORCH_GPU_IDS [0]
