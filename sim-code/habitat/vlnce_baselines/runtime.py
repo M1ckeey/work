@@ -80,6 +80,10 @@ class NavigationRuntime(RobotActions):
         step = 0
         action_step = 0
         last_step = action_step
+        self.stop_trace = None
+        if os.getenv("STOP_DIAG") == "1":
+            from .stop_trace import StopTrace
+            self.stop_trace = StopTrace(self.config.EVAL_CKPT_PATH_DIR, self.current_episode_id)
         while step < self.max_step:
             pos = self.envs.call_at(0,'_env')._sim.get_agent_state().position
             self.pos_list.append(pos)
@@ -192,6 +196,10 @@ class NavigationRuntime(RobotActions):
                         
                     should_stop, stop_response = self.agent.double_check_stop(self.instruction, panorama_frames, self.visited_targets, episode_id=self.current_episode_id, step=step, history_images=self.history_images)
                     self.latest_la_output = stop_response
+                    if self.stop_trace:
+                        self.stop_trace.event("verify", step, accepted=bool(should_stop),
+                                              parsed=bool(stop_response and "decision" in stop_response),
+                                              waypoint=len(self.visited_targets)-1)
                     
                     if should_stop:
                         action_list.append(0)  # STOP action
@@ -218,6 +226,8 @@ class NavigationRuntime(RobotActions):
                         
                         if self.consecutive_stop_failures >= 3:
                             logger.info(f"Forcing STOP after {self.consecutive_stop_failures} consecutive double-check rejections.")
+                            if self.stop_trace:
+                                self.stop_trace.event("forced", step)
                             action_list.append(0) # STOP action
                             # Reset flags to prevent loop
                             self.stop_feedback = ""
@@ -273,6 +283,10 @@ class NavigationRuntime(RobotActions):
                         history_images=self.history_images if self.use_continuous_history else self.topo
                     )
                     self.latest_la_output = decision
+                    if self.stop_trace:
+                        self.stop_trace.event("decision", step, action=decision.get("action"),
+                                              stop_signal=bool(decision.get("stop_signal", False)),
+                                              waypoint=len(self.visited_targets)-1)
 
                     # If LA decides to NAVIGATE (and not STOP), clear the feedback
                     if decision.get('action') == 'NAVIGATE' or decision.get('action') == 'BACKTRACK':
@@ -1128,6 +1142,8 @@ class NavigationRuntime(RobotActions):
                 # 4. UPDATE for step N+1: refresh map and pose from the new obs.
                 # =================================================================
                 obs, _, dones, infos = [list(x) for x in zip(*outputs)]
+                if self.stop_trace:
+                    self.stop_trace.observe(infos[0], step, self._action)
 
                 if not dones[0]:
                     batch_obs = self._batch_obs(obs)

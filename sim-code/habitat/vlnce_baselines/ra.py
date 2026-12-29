@@ -294,6 +294,8 @@ class RobotActions:
             turn_outputs = self.envs.step(turn_action)
             turn_obs, _, turn_dones, turn_infos = [list(x) for x in zip(*turn_outputs)]
 
+            if getattr(self, "stop_trace", None):
+                self.stop_trace.observe(turn_infos[0], step + turn_step, HabitatSimActions.TURN_LEFT)
             if turn_dones[0]:
                 # Return signal that episode is done - caller should handle this
                 return {'turn_direction': 'episode_done', 'episode_finished': True}
