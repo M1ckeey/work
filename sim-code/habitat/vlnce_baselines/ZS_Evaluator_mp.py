@@ -132,7 +132,11 @@ class ZeroShotVlnEvaluatorMP(NavigationRuntime, BaseTrainer):
         self.topo = None
         if getattr(config.EVAL, "USE_TOPO_HISTORY", False):
             from .memory.topo_v1 import TopoMemory, DirectionMemory
-            self.topo = DirectionMemory() if config.EVAL.TOPO_DIRECTION_ONLY else TopoMemory()
+            if config.EVAL.TOPO_V2:
+                from .memory.topo_v2 import TaskMemory
+                self.topo = TaskMemory()
+            else:
+                self.topo = DirectionMemory() if config.EVAL.TOPO_DIRECTION_ONLY else TopoMemory()
             logger.info("History class: %s", type(self.topo).__name__)
         self.history_interval = getattr(config.EVAL, 'HISTORY_INTERVAL', 2)
         

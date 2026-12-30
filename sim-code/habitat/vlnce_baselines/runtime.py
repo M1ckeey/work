@@ -283,6 +283,8 @@ class NavigationRuntime(RobotActions):
                         history_images=self.history_images if self.use_continuous_history else self.topo
                     )
                     self.latest_la_output = decision
+                    if hasattr(self.topo, "stamp"):
+                        self.topo.stamp(self.agent, self.visited_targets[-1])
                     if self.stop_trace:
                         self.stop_trace.event("decision", step, action=decision.get("action"),
                                               stop_signal=bool(decision.get("stop_signal", False)),
@@ -439,6 +441,8 @@ class NavigationRuntime(RobotActions):
                                 is_backtracking = True
                                 backtracking_only = True
 
+                            if hasattr(self.topo, "stamp"):
+                                self.topo.stamp(self.agent, revisit_waypoint)
                             target_set_step = step
 
                         else:
