@@ -9,13 +9,10 @@ from PIL import Image
 from habitat import logger
 
 from . import memory
-from .prompts import STOP_CHECK_PROMPT, prompts_topo_v2 as nav
+from .prompts import STOP_CHECK_PROMPT
 
 
 class LanguageActions:
-    freeze_todo = False
-    use_task_prompt = False
-
     def _ensure_last_object(self, instruction: str, initial_views: List[Dict] = None,
                              episode_id=None, step=None):
         if self.last_object:
@@ -55,7 +52,7 @@ class LanguageActions:
         logger.info("%s", output_text)
         self.last_object = output_text.strip()
 
-    def _build_nav_prompt(self, use_backtrack_prompt, negative_constraints, action_list_items, action_desc, feedback, memory_context=None):
+    def _build_nav_prompt(self, use_backtrack_prompt, negative_constraints, action_list_items, action_desc, feedback):
         prompt_kwargs = {
             "negative_constraints": negative_constraints,
             "action_list": "\n".join(action_list_items),
@@ -69,14 +66,6 @@ class LanguageActions:
             prompt_kwargs["todo_list"] = "(none)"
         template = self.P.LA_PROMPT_BACKTRACK if use_backtrack_prompt else self.P.LA_PROMPT_NO_BACKTRACK
 
-        if memory_context is not None:
-            scope = nav.TASK_MEMORY.format(**memory_context)
-            policy = nav.FROZEN if self.freeze_todo else nav.EDITABLE
-            if not self.use_todo_list:
-                policy = "TODO tracking is disabled. Return an empty todo_updates array."
-            return nav.LA_PROMPT.format(memory_scope=scope, update_policy=policy, **prompt_kwargs)
-        if self.freeze_todo and hasattr(self.P, "LA_PROMPT_FROZEN"):
-            template = self.P.LA_PROMPT_FROZEN[use_backtrack_prompt]
         return template.format(**prompt_kwargs)
 
     def _get_initial_views(self, visited_targets):
@@ -237,10 +226,6 @@ class LanguageActions:
                 other_objects = [obj.replace('_', ' ') for obj in target_objects if obj != target]
                 negative_constraints = f"- When looking for {target.replace('_', ' ')}, do not confuse it with other objects: {', '.join(other_objects)}."
 
-        memory_context = None
-        if self.use_task_prompt:
-            memory_context = history_images.prompt_context(self, visited_targets)
-
         # Generate action list dynamically
         action_list_items = []
         action_desc_parts = []
@@ -322,7 +307,7 @@ class LanguageActions:
                     negative_constraints=negative_constraints,
                     action_list_items=action_list_items,
                     action_desc=action_desc,
-                    feedback=feedback, memory_context=memory_context,
+                    feedback=feedback,
                 )
             else:
                 prompt = self._build_nav_prompt(
@@ -330,7 +315,7 @@ class LanguageActions:
                     negative_constraints=negative_constraints,
                     action_list_items=action_list_items,
                     action_desc=action_desc,
-                    feedback=feedback, memory_context=memory_context,
+                    feedback=feedback,
                 )
         else:
             prompt = self._build_nav_prompt(
@@ -338,7 +323,7 @@ class LanguageActions:
                 negative_constraints=negative_constraints,
                 action_list_items=action_list_items,
                 action_desc=action_desc,
-                feedback=feedback, memory_context=memory_context,
+                feedback=feedback,
             )
 
         logger.info(prompt)
@@ -401,7 +386,7 @@ class LanguageActions:
                     self._apply_todo_updates(response_data['todo_updates'])
                     logger.info(f"Applied TODO updates. Current list: {self.todo_list}")
                 # Legacy fallback: support old 'updated_todo_list' field (full markdown rewrite)
-                elif not self.freeze_todo and 'updated_todo_list' in response_data:
+                elif 'updated_todo_list' in response_data:
                     legacy = response_data['updated_todo_list']
                     if isinstance(legacy, list):
                         legacy = "\n".join(legacy)
@@ -603,28 +588,13 @@ class LanguageActions:
             if not isinstance(u, dict):
                 continue
             op = u.get("op", "update")
-            if self.freeze_todo and op != "update":
-                logger.info(f"Frozen TODO: ignored {op} at index {u.get('index')}")
-                continue
             try:
                 if op == "update":
                     idx = u.get("index")
                     if not isinstance(idx, int) or idx < 0 or idx >= len(self.todo_list):
                         continue
-                    if self.freeze_todo and type(idx) is not int:
-                        continue
                     new_status = u.get("status")
                     new_result = u.get("result")
-                    if self.freeze_todo:
-                        if new_status not in (None, "pending", "completed"):
-                            continue
-                        if new_result is not None and not isinstance(new_result, str):
-                            continue
-                        if new_status == "pending" and new_result is None:
-                            new_result = ""
-                        if (new_status or self.todo_list[idx].get("status")) == "completed":
-                            if not (new_result or "").strip():
-                                continue
                     if new_status in VALID_STATUS:
                         # Discipline: marking "completed" without a result is rolled
                         # back to "pending" — force LA to back up the claim with an

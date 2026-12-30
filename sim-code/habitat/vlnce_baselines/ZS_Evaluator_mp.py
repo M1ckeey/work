@@ -164,9 +164,6 @@ class ZeroShotVlnEvaluatorMP(NavigationRuntime, BaseTrainer):
             debug_logging=debug_logging,
             log_dir=debug_log_dir,
             use_todo_list=self.use_todo_list,
-            freeze_todo=config.EVAL.FREEZE_TODO,
-            use_task_prompt=(config.EVAL.TOPO_V2_PROMPT and config.EVAL.TOPO_V2
-                             and self.topo is not None and not self.use_continuous_history),
             backtrack_second_chance=self.backtrack_second_chance,
         )
 

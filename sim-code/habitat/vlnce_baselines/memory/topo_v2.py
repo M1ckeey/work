@@ -105,30 +105,6 @@ class TaskMemory(DirectionMemory):
                 show[i] = key
         return show
 
-    def prompt_context(self, agent, visits):
-        """Show current list indices to LA, never private task identity IDs."""
-        todo = agent.todo_list if agent.use_todo_list else None
-        focus = "No structured TODO. Follow the original instruction."
-        if isinstance(todo, list) and todo:
-            focus = next((f"TODO [{i}] {t.get('content', '')}"
-                          for i, t in enumerate(todo) if t.get("status") != "completed"),
-                         "All tasks marked complete. Last task history retained. Verify the endpoint.")
-        owner = self.active(agent)
-        rows = []
-        for i, v in enumerate(visits[:-1]):
-            if v.get("_task") == owner:
-                continue
-            src = f"W{i}(P{self.places[i]})"
-            dst = f"W{i+1}(P{self.places[i+1]})"
-            if visits[i+1].get("is_revisit"):
-                rows.append(f"{src} backtrack target {dst}")
-            elif i in self.edges:
-                goal = str(v.get("description", ""))[:64]
-                rows.append(f"{src}->{dst} {v.get('direction_decision', '')} {goal}")
-            else:
-                rows.append(f"{src} ... {dst} (unconfirmed)")
-        return dict(focus=focus, other_visits="\n".join(rows) or "(none)")
-
     def history(self, agent, visits):
         owner = self.active(agent)
         ids = self.index.get(owner, [])
