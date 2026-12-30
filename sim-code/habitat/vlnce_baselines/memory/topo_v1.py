@@ -145,6 +145,10 @@ class TopoMemory:
             if n >= 2 and k in visits[n-2] and len(show)+len(picked) < 6:
                 show.add((n-2, k))
 
+        return self.render(agent, visits, places, show, picked, remote)
+
+    def render(self, agent, visits, places, show, picked, remote):
+        n = len(visits)-1
         out = []
         def label(t):
             out.append({"type": "text", "text": t})
@@ -172,3 +176,24 @@ class TopoMemory:
         log.info("TopoV1 visits=%d remote=%s views=%s steps=%s images=%d",
                  n+1, remote, sorted(show), [s for _, s, _ in picked], len(show)+len(picked))
         return out
+
+
+class DirectionMemory(TopoMemory):
+    """V1-B: keep V1 text, no intermediate sampling or CLIP encoding."""
+    def record(self, step, rgb):
+        pass
+
+    def arrive(self, visits):
+        pass
+
+    def history(self, agent, visits):
+        n = len(visits) - 1
+        places, show = [], set()
+        for i, v in enumerate(visits):
+            ref = v.get("original_waypoint_id")
+            places.append(places[ref] if isinstance(ref, int) and 0 <= ref < i else i)
+            if n - 6 <= i < n:
+                key = "dir_image" if v.get("dir_image") is not None else "init_image"
+                if v.get(key) is not None:
+                    show.add((i, key))
+        return self.render(agent, visits, places, show, [], None)
