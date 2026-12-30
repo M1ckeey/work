@@ -37,6 +37,8 @@ class VLMReasoningAgent(LanguageActions, VisionActions):
         use_todo_list=True,
         backtrack_second_chance=True,
         use_backtrack=True,
+        freeze_todo=False,
+        use_task_prompt=False,
     ):
         # LA / VA endpoint config is read from environment (see .env.example).
         # Six env vars match the prior LaViRA release naming convention:
@@ -72,6 +74,8 @@ class VLMReasoningAgent(LanguageActions, VisionActions):
         self.use_negative_constraints = True  # Switch to control negative constraints
         self.allow_move_behind = allow_move_behind
         self.use_todo_list = use_todo_list
+        self.freeze_todo = use_todo_list and freeze_todo
+        self.use_task_prompt = use_task_prompt and task_type == "VLN"
         self.backtrack_second_chance = backtrack_second_chance
         self.task_type = task_type
         self.P = get_prompts(task_type)

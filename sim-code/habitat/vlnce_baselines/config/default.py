@@ -71,6 +71,8 @@ _C.EVAL.EPISODE_COUNT = 5000
 _C.EVAL.SAVE_RESULTS = True
 # The TODO List Memory (TDM) toggle. Default True = the full TT method.
 _C.EVAL.USE_TODO_LIST = True
+_C.EVAL.FREEZE_TODO = False
+_C.EVAL.TOPO_V2_PROMPT = True
 # The Second Chance Backtrack (SCB) toggle. Default True = the full TT method.
 _C.EVAL.BACKTRACK_SECOND_CHANCE = True
 # Episodes are dispatched dynamically via a shared mp.Queue so fast workers can

@@ -1,5 +1,5 @@
 
-LA_PROMPT_BACKTRACK = """Based on the text instruction, navigation history, current 4-directional views, and the TODO list,
+_LA_PROMPT_BACKTRACK = """Based on the text instruction, navigation history, current 4-directional views, and the TODO list,
 decide the next action. If appropriate, suggest incremental updates to the TODO list.
 
 Current TODO List:
@@ -17,11 +17,7 @@ Task:
      now in hallway").
    - IMPORTANT: If you mark a LATER item `completed`, re-examine EARLIER items —
      they may have been done implicitly while you traversed.
-   - Use `op:rewrite` to refine an item based on new observations.
-   - Use `op:add` to introduce a new sub-goal: omit `index` to append at the end,
-     or include `index` to inject at that position (later items shift down).
-   - Use `op:remove` to drop irrelevant ones.
-   - `completed` WITHOUT a concrete `result` will be rolled back.
+<EDIT_RULES>   - `completed` WITHOUT a concrete `result` will be rolled back.
 
 2. THEN, write `reasoning_action` and choose `action`: based on the UPDATED TODO
    (after applying your `todo_updates`), the instruction, and observations,
@@ -35,10 +31,7 @@ Response format (JSON — strictly in this order):
     "reasoning_todo": "<reasoning behind the TODO updates: which items now satisfied, which need rewrite, etc.>",
     "todo_updates": [  // include any needed updates; use [] if nothing changes
         {{"index": <int>, "status": "completed", "result": "<REQUIRED observation>"}},
-        {{"op": "rewrite", "index": <int>, "content": "<refined description>"}},
-        {{"op": "add", "content": "<new sub-goal>", "status": "pending", "index": <int (optional; omit to append at end)>}},
-        {{"op": "remove", "index": <int>}}
-    ],
+<EDIT_EXAMPLES>    ],
     "reasoning_action": "<reasoning for the chosen action, given the updated TODO + observations>",
     "action": "{action_desc}",
     "stop": True/False,
@@ -52,6 +45,15 @@ Guidelines:
   TODO list does NOT gate stopping — you may stop regardless of how many pending items remain.
 - Focus on following the text instruction.
 {negative_constraints}"""
+LA_PROMPT_BACKTRACK = _LA_PROMPT_BACKTRACK.replace(
+    "<EDIT_RULES>", """   - Use `op:rewrite` to refine an item based on new observations.
+   - Use `op:add` to introduce a new sub-goal: omit `index` to append at the end,
+     or include `index` to inject at that position (later items shift down).
+   - Use `op:remove` to drop irrelevant ones.
+""").replace("<EDIT_EXAMPLES>", """        {{"op": "rewrite", "index": <int>, "content": "<refined description>"}},
+        {{"op": "add", "content": "<new sub-goal>", "status": "pending", "index": <int (optional; omit to append at end)>}},
+        {{"op": "remove", "index": <int>}}
+""")
 
 
 LA_PROMPT_BACKTRACK_REPLAN = """You are a navigation agent. You have backtracked to a previous waypoint to have a second chance to choose action.
@@ -142,7 +144,7 @@ Response format (JSON ONLY):
 Return ONLY the JSON object.
 """
 
-LA_PROMPT_NO_BACKTRACK = """Based on the navigation history, current 4-directional views, and the TODO list,
+_LA_PROMPT_NO_BACKTRACK = """Based on the navigation history, current 4-directional views, and the TODO list,
 decide the next navigation direction. If appropriate, suggest incremental updates to the TODO list.
 
 Current TODO List:
@@ -156,9 +158,7 @@ Task:
    may be completed out of order.
    - Mark an item `completed` if you judge it done (with a concrete `result`).
    - If marking a LATER item `completed`, re-check EARLIER items.
-   - Use `op:rewrite` to refine; `op:add` to introduce a new sub-goal (optional
-     `index` to inject at a position; omit to append); `op:remove` to drop.
-   - `completed` without a concrete `result` is rolled back.
+<EDIT_RULES>   - `completed` without a concrete `result` is rolled back.
 
 2. THEN, write `reasoning_action` and choose the next action based on the UPDATED TODO
    plus the instruction and observations.
@@ -171,10 +171,7 @@ Response format (JSON — strictly in this order):
     "reasoning_todo": "<reasoning behind the TODO updates>",
     "todo_updates": [
         {{"index": <int>, "status": "completed", "result": "<REQUIRED observation>"}},
-        {{"op": "rewrite", "index": <int>, "content": "<refined description>"}},
-        {{"op": "add", "content": "<new task>", "status": "pending", "index": <int (optional; omit to append)>}},
-        {{"op": "remove", "index": <int>}}
-    ],
+<EDIT_EXAMPLES>    ],
     "reasoning_action": "<reasoning for the chosen action, given the updated TODO + observations>",
     "action": "{action_desc}",
     "stop": False,
@@ -185,6 +182,13 @@ Guidelines:
 - Focus on following the text instruction.
 - Default to False. Set "up"/"down" ONLY when physically on a staircase crossing between floors. Flat ground, ramps, thresholds, a single step, or carpet edges are all False.
 {negative_constraints}"""
+LA_PROMPT_NO_BACKTRACK = _LA_PROMPT_NO_BACKTRACK.replace(
+    "<EDIT_RULES>", """   - Use `op:rewrite` to refine; `op:add` to introduce a new sub-goal (optional
+     `index` to inject at a position; omit to append); `op:remove` to drop.
+""").replace("<EDIT_EXAMPLES>", """        {{"op": "rewrite", "index": <int>, "content": "<refined description>"}},
+        {{"op": "add", "content": "<new task>", "status": "pending", "index": <int (optional; omit to append)>}},
+        {{"op": "remove", "index": <int>}}
+""")
 
 
 VA_PROMPT = """Navigation Task: "{instruction}"
@@ -249,3 +253,18 @@ ROBOT_NAVIGATION_SYSTEM_PROMPT = (
     "You are a robot performing navigation task. "
     "Look at this image and the corresponding depth gray image and help the robot navigate."
 )
+
+
+def _fixed_todo_prompt(template):
+    from .prompts_topo_v2 import FROZEN
+    return (template.replace("<EDIT_RULES>", FROZEN + "\n")
+            .replace("<EDIT_EXAMPLES>", "")
+            .replace("what to update", "which status or result to update")
+            .replace(", which need rewrite, etc.", " and supporting evidence")
+            .replace('"<REQUIRED observation>"}},', '"<REQUIRED observation>"}}'))
+
+
+LA_PROMPT_FROZEN = {
+    True: _fixed_todo_prompt(_LA_PROMPT_BACKTRACK),
+    False: _fixed_todo_prompt(_LA_PROMPT_NO_BACKTRACK),
+}

@@ -5,6 +5,15 @@ HISTORY_MODE=${HISTORY_MODE:-continuous}
 topo_history=False
 direction_only=False
 topo_v2=False
+parse_bool() {
+    case "${1,,}" in
+        true|1|yes) echo True ;;
+        false|0|no) echo False ;;
+        *) echo "Invalid boolean for $2: $1" >&2; return 2 ;;
+    esac
+}
+freeze_todo=$(parse_bool "${FREEZE_TODO:-False}" FREEZE_TODO) || exit 2
+v2_prompt=$(parse_bool "${TOPO_V2_PROMPT:-True}" TOPO_V2_PROMPT) || exit 2
 case "$HISTORY_MODE" in
     topo_v2) continuous_history=False; topo_history=True; topo_v2=True ;;
     topo_direction) continuous_history=False; topo_history=True; direction_only=True ;;
@@ -45,6 +54,8 @@ flag="--exp-name ${TIMESTAMP}
       EVAL.USE_TOPO_HISTORY ${topo_history}
       EVAL.TOPO_DIRECTION_ONLY $direction_only
       EVAL.TOPO_V2 $topo_v2
+      EVAL.FREEZE_TODO $freeze_todo
+      EVAL.TOPO_V2_PROMPT $v2_prompt
       NUM_ENVIRONMENTS 1
       TRAINER_NAME ZS-Evaluator-mp
       TORCH_GPU_IDS [0]
