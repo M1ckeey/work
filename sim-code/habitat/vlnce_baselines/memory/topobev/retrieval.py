@@ -1,11 +1,9 @@
-"""Screen-space levels of detail and task-conditioned evidence selection."""
-from math import hypot
+"""Task-conditioned evidence selection. Keep every valid waypoint."""
 
 
 def select(graph, events, trail, owner, visuals):
     nodes = [dict(graph[i]) for i in range(len(graph))]
     current = len(nodes)-1
-    here = nodes[-1]["pose"]
     branches = {}
     for event in events[:-1]:
         src = nodes[event["node"]]["place"]
@@ -16,12 +14,8 @@ def select(graph, events, trail, owner, visuals):
     active = [e["node"] for e in events[:-1] if e["task"] == owner]
     start = active[0] if active else current
     for i, node in enumerate(nodes):
-        x, y, _ = node["pose"]
         node["active"] = events[i]["task"] == owner or i == current
         node["junction"] = node["place"] in forks or bool(node.get("aliases"))
-        detailed = node["active"] or hypot(x-here[0], y-here[1]) <= 2.0
-        anchor = node["junction"] or i == 0 or events[i]["task"] != events[i-1]["task"]
-        node["lod"] = 0 if detailed else 1 if anchor else 2
 
     cards = []
     seen = set()

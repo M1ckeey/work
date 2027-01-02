@@ -1,8 +1,10 @@
 """Per-episode observations. Snapshot data are independent of Habitat."""
 import json
+from collections import deque
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 
 from ..topo_v2 import TaskMemory
 from .renderer import render
@@ -21,8 +23,25 @@ def pose_of(value):
 class TopoBEV(TaskMemory):
     """Reuse V2 task identities. Only actual observations become spatial nodes."""
 
+    def __init__(self, recent_frames=0):
+        if recent_frames < 0:
+            raise ValueError("recent_frames must be nonnegative")
+        self.recent_frames = recent_frames
+        super().__init__()
+
+    def record(self, step, rgb):
+        # Runtime already applies the Continuous sampling interval.
+        if not self.recent_frames:
+            return
+        rgb = np.asarray(rgb)
+        if rgb.dtype != np.uint8:
+            rgb = (rgb * 255).astype(np.uint8)
+        self.recent.append((step, Image.fromarray(rgb.copy())))
+
     def reset(self):
         super().reset()
+        # Allow one extra sample for the current pre-panorama observation.
+        self.recent = deque(maxlen=self.recent_frames + 1)
         self.graph = {}
         self.visuals = {}
         self.events = []
@@ -104,18 +123,33 @@ class TopoBEV(TaskMemory):
         owner = self.active(agent)
         self.snapshot = select(self.graph, self.events, self.trail, owner, self.visuals)
         self.snapshot["tasks"] = [str(t.get("content", "")) for t in self.items]
+        frames = []
+        if self.recent_frames:
+            visit = visits[-1]
+            cutoff = visit.get("observation_step", visit["step"])
+            if len(self.graph) > 1:
+                frames = [(s, im) for s, im in self.recent if s < cutoff][-self.recent_frames:]
+            self.snapshot["recent_steps"] = [int(s) for s, _ in frames]
         image = render(self.snapshot, self.visuals)
         if self.folder:
             self.export(self.folder, image)
         if len(self.graph) == 1:
             return []
         url = "data:image/png;base64," + agent.img_to_base64(image)
-        return [{"type": "text", "text": (
+        content = [{"type": "text", "text": (
             "TopoBEV: blue arrow = robot, facing up. Orange = active subtask, ring = its start, gray = earlier history. "
             "W numbers are waypoint IDs. Straight edges show past connections, not guaranteed clear paths. "
             "Right thumbnails show past views. Captions describe intended targets, not verified locations. "
             "Backtrack only to IDs in the action list.")},
                 {"type": "image_url", "image_url": {"url": url}}]
+
+        if frames:
+            content.append({"type": "text", "text":
+                            "Recent first-person history, oldest to newest. These are past views."})
+            for _, frame in frames:
+                url = "data:image/png;base64," + agent.img_to_base64(frame)
+                content.append({"type": "image_url", "image_url": {"url": url}})
+        return content
 
     def export(self, folder, image=None):
         folder = Path(folder)

@@ -25,6 +25,37 @@ def font(px):
         return ImageFont.load_default()
 
 
+def _label_box(x, y, width, occupied, paths):
+    # Try nearby positions first. Expand the search instead of dropping an ID.
+    fallback = None
+    for gap in (14, 26, 42, 62, 88, 120):
+        for u, v in [(x+gap, y-13), (x-width-gap, y-13),
+                     (x-width//2, y-25-gap), (x-width//2, y+gap),
+                     (x+gap, y-25-gap), (x-width-gap, y-25-gap),
+                     (x+gap, y+gap), (x-width-gap, y+gap)]:
+            box = (u, v, u+width, v+25)
+            if u < 3 or u+width > 685 or v < 5 or v+25 > 700:
+                continue
+            if any(u < c+2 and u+width > a-2 and v < h+2 and v+25 > b-2
+                   for a,b,c,h in occupied):
+                continue
+            if not paths.crop(box).getbbox():
+                return box
+            if fallback is None:
+                fallback = box
+        if gap >= 42 and fallback:
+            return fallback
+    if fallback:
+        return fallback
+    # Nearest free slot on exceptionally crowded maps.
+    for v in sorted(range(6, 675, 29), key=lambda t: abs(t+12-y)):
+        for u in sorted(range(4, 686-width, 12), key=lambda t: abs(t+width//2-x)):
+            if not any(u < c+2 and u+width > a-2 and v < h+2 and v+25 > b-2
+                       for a,b,c,h in occupied):
+                return u,v,u+width,v+25
+    raise ValueError("Waypoint labels exceed the fixed map canvas")
+
+
 def render(data, visuals):
     nodes = data["nodes"]
     pose = nodes[-1]["pose"]
@@ -61,46 +92,42 @@ def render(data, visuals):
     def label(i):
         return f"W{nodes[i]['waypoint']}"
 
-    def point(i):
-        return coords[i]
-
     cards = data["cards"]
     chosen = {c["node"] for c in cards}
-    occupied = [(320,350,370,410)]
-    priority = sorted(range(len(nodes)), key=lambda i: (
-        i not in chosen, i != len(nodes)-1, i != data["start"],
-        not nodes[i]["junction"], nodes[i]["lod"], -i))
-    displayed = set()
-    for i in priority:
-        n = nodes[i]
-        if n["lod"] == 2 and i not in chosen:
-            continue
-        if n["place"] in displayed:
-            continue
-        displayed.add(n["place"])
-        x, y = point(i)
+    occupied = [(322,356,368,399)]
+    paths = Image.new("L", (690,768))
+    pen = ImageDraw.Draw(paths)
+    for edge in data["edges"]:
+        pen.line([coords[edge["node"]],coords[edge["end"]]], 255, 10)
+
+    # Draw every measured vertex, even when several visits share a place.
+    groups = {}
+    for i, n in enumerate(nodes):
+        groups.setdefault(n["place"], []).append(i)
+        x,y = coords[i]
+        r = 8 if n["active"] else 5
         color = ACTIVE if n["active"] else MUTED
-        r = 8 if n["lod"] == 0 else 5
         d.ellipse((x-r,y-r,x+r,y+r),fill=color,outline="white",width=2)
-        if i == data["start"]:
-            d.ellipse((x-12,y-12,x+12,y+12),outline=ACTIVE,width=2)
-        group = [k for k, other in enumerate(nodes) if other["place"] == n["place"]]
-        # Keep evidence IDs visible even on repeated visits.
-        names = [label(k) for k in group if k in chosen]
-        names += [label(group[-1]), label(group[0])]
-        name = "/".join(list(dict.fromkeys(names))[:3])
-        width = 12*len(name)+10
-        for u,v in [(x+28,y-31),(x-width-28,y-31)] if i == len(nodes)-1 else [(x+14,y-14),(x-width-14,y-14),(x+10,y+20),
-                    (x+10,y-45),(x+10,y+44),(x-width-10,y-45)]:
-            if u < 2 or u+width > 685 or v < 48 or v+25 > 700:
-                continue
-            if any(u < c and u+width > a and v < h and v+25 > b
-                   for a,b,c,h in occupied):
-                continue
-            occupied.append((u,v,u+width,v+25))
-            d.rounded_rectangle(occupied[-1],5,fill="white")
-            text(u+5,v+3,name,color)
-            break
+        occupied.append((x-r,y-r,x+r,y+r))
+    x,y = coords[data["start"]]
+    d.ellipse((x-12,y-12,x+12,y+12),outline=ACTIVE,width=2)
+    occupied.append((x-12,y-12,x+12,y+12))
+
+    def priority(group):
+        return (len(nodes)-1 not in group, chosen.isdisjoint(group),
+                data["start"] not in group, -group[-1])
+
+    for group in sorted(groups.values(), key=priority):
+        # Nearby visits share a label. Keep all IDs, including older card IDs.
+        x,y = coords[group[-1]]
+        color = ACTIVE if any(nodes[i]["active"] for i in group) else MUTED
+        for offset in range(0,len(group),5):
+            name = "/".join(label(i) for i in group[offset:offset+5])
+            width = round(d.textlength(name, font=normal))+12
+            box = _label_box(x,y,width,occupied,paths)
+            occupied.append(box)
+            d.rounded_rectangle(box,5,fill="white")
+            text(box[0]+6,box[1]+3,name,color)
 
     d.polygon([(345,359),(330,395),(345,389),(360,395)],fill=BLUE,outline="white")
     metres = next((x for x in (1,2,5,10,20,50) if x*scale >= 45),50)

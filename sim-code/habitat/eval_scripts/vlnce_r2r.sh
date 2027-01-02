@@ -6,14 +6,17 @@ topo_history=False
 direction_only=False
 topo_v2=False
 topo_bev=False
+recent_frames=0
 case "$HISTORY_MODE" in
-    topobev) continuous_history=False; topo_history=True; topo_bev=True ;;
+    topobev|topobev_recent)
+        continuous_history=False; topo_history=True; topo_bev=True
+        if [[ "$HISTORY_MODE" == topobev_recent ]]; then recent_frames=3; fi ;;
     topo_v2) continuous_history=False; topo_history=True; topo_v2=True ;;
     topo_direction) continuous_history=False; topo_history=True; direction_only=True ;;
     topo|topo_v1) HISTORY_MODE=topo_v1; continuous_history=False; topo_history=True ;;
     continuous) continuous_history=True ;;
     waypoint) continuous_history=False ;;
-    *) echo "Unsupported HISTORY_MODE: $HISTORY_MODE (expected continuous, waypoint, topo_direction, topobev, topo_v2, topo_v1 or topo)" >&2; exit 2 ;;
+    *) echo "Unsupported HISTORY_MODE: $HISTORY_MODE (expected continuous, waypoint, topo_direction, topobev, topobev_recent, topo_v2, topo_v1 or topo)" >&2; exit 2 ;;
 esac
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
@@ -48,6 +51,7 @@ flag="--exp-name ${TIMESTAMP}
       EVAL.TOPO_DIRECTION_ONLY $direction_only
       EVAL.TOPO_V2 $topo_v2
       EVAL.TOPO_BEV $topo_bev
+      EVAL.TOPO_BEV_RECENT $recent_frames
       NUM_ENVIRONMENTS 1
       TRAINER_NAME ZS-Evaluator-mp
       TORCH_GPU_IDS [0]

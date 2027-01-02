@@ -38,6 +38,41 @@ class TestBEV(unittest.TestCase):
         for box in [(0,0,690,45), (0,705,500,768)]:
             self.assertEqual(len(im.crop(box).getcolors()), 1)
 
+    def test_recent_window(self):
+        import numpy as np
+        self.g = TopoBEV(recent_frames=3)
+        self.a.img_to_base64 = lambda im: str(im.getpixel((0,0))[0])
+        self.assertEqual(self.add(0,0), [])
+        rgb = np.zeros((4,4,3), dtype=np.uint8)
+        for step in range(0, 11, 2):
+            rgb[:] = step
+            self.g.record(step, rgb)
+        rgb[:] = 200
+        self.add(1,0)
+        self.visits[-1]["observation_step"] = 10
+        out = self.g.history(self.a, self.visits)
+        self.assertEqual(self.g.snapshot["recent_steps"], [4,6,8])
+        self.assertEqual(len(self.g.recent), 4)
+        self.assertEqual([m["image_url"]["url"].split(",")[-1] for m in out[3:]], ["4","6","8"])
+        self.visits[-1]["observation_step"] = 11
+        self.g.history(self.a, self.visits)
+        self.assertEqual(self.g.snapshot["recent_steps"], [6,8,10])
+        self.g.reset()
+        self.assertFalse(self.g.recent)
+
+    def test_distant_and_repeated_labels(self):
+        from unittest.mock import patch
+        from PIL import ImageDraw
+        for x in [0,1,2,3,7,7,7,7]:
+            self.add(x,0)
+        snap = self.g.snapshot
+        snap["nodes"][1]["lod"] = 2  # legacy snapshot
+        with patch.object(ImageDraw.ImageDraw, "text", autospec=True) as draw:
+            render(snap, self.g.visuals)
+        labels = [call.args[2] for call in draw.call_args_list if call.args[1][0] < 690]
+        self.assertIn("W1", labels)
+        self.assertIn("W4/W5/W6/W7", labels)
+
     def test_axes(self):
         for yaw, forward, left in [(0,(1,0),(0,1)),(90,(0,1),(-1,0)),
                                    (180,(-1,0),(0,-1)),(-90,(0,-1),(1,0))]:
@@ -88,7 +123,7 @@ class TestBEV(unittest.TestCase):
             self.assertEqual(im.size, (1024,768))
             self.assertEqual(im.tobytes(), render(self.g.snapshot,self.g.visuals).tobytes())
 
-    def test_removed_waypoint_and_lod(self):
+    def test_removed_waypoint(self):
         self.add(0,0)
         self.add(1,0)
         self.add(2,0)
@@ -100,7 +135,7 @@ class TestBEV(unittest.TestCase):
         self.assertEqual(self.g.graph[2]["pose"], (3,0,0))
         self.assertEqual([(e["node"], e["end"]) for e in self.g.snapshot["edges"]],
                          [(0,1),(1,2),(2,3)])
-        self.assertEqual(self.g.snapshot["nodes"][1]["lod"],2)
+        self.assertNotIn("lod", self.g.snapshot["nodes"][1])
         self.assertEqual(len(self.g.visuals), 4)
 
     def test_straight_edges_ignore_odometry(self):

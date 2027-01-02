@@ -134,7 +134,7 @@ class ZeroShotVlnEvaluatorMP(NavigationRuntime, BaseTrainer):
             from .memory.topo_v1 import TopoMemory, DirectionMemory
             if config.EVAL.TOPO_BEV:
                 from .memory.topobev import TopoBEV
-                self.topo = TopoBEV()
+                self.topo = TopoBEV(recent_frames=config.EVAL.TOPO_BEV_RECENT)
             elif config.EVAL.TOPO_V2:
                 from .memory.topo_v2 import TaskMemory
                 self.topo = TaskMemory()

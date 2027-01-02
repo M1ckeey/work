@@ -244,6 +244,7 @@ class NavigationRuntime(RobotActions):
                         
                 elif target_map_x is None and not navigate_or_not:
                     # Step 1: collect panorama and decide direction.
+                    observation_step = step
                     current_rgb = obs[0]['rgb'].copy()
 
                     panorama_frames = self.get_panorama(obs[0], step)
@@ -279,6 +280,8 @@ class NavigationRuntime(RobotActions):
                             root = os.getenv("TOPOBEV_EXPORT")
                             if root:
                                 self.topo.folder = os.path.join(root, str(self.current_episode_id))
+                        if getattr(self.topo, "recent_frames", 0):
+                            self.visited_targets[-1]["observation_step"] = observation_step
                         self.topo.arrive(self.visited_targets)
                     decision = self.agent.navigate_or_backtrack(
                         instruction=self.instruction,
