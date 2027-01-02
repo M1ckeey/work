@@ -107,6 +107,8 @@ class NavigationRuntime(RobotActions):
             # Update pose / position.
             last_pose = current_pose
             current_pose = full_pose[0]
+            if hasattr(self.topo, "observe_pose"):
+                self.topo.observe_pose(current_pose)
             self.current_step = step
             self.visualizer.sync(step, self.current_episode_id)
 
@@ -273,6 +275,10 @@ class NavigationRuntime(RobotActions):
                         self.agent.todo_verification_feedback = ""
 
                     if self.topo is not None:
+                        if hasattr(self.topo, "folder"):
+                            root = os.getenv("TOPOBEV_EXPORT")
+                            if root:
+                                self.topo.folder = os.path.join(root, str(self.current_episode_id))
                         self.topo.arrive(self.visited_targets)
                     decision = self.agent.navigate_or_backtrack(
                         instruction=self.instruction,

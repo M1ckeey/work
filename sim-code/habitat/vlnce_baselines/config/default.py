@@ -83,6 +83,7 @@ _C.EVAL.USE_CONTINUOUS_HISTORY = True
 _C.EVAL.USE_TOPO_HISTORY = False
 _C.EVAL.TOPO_DIRECTION_ONLY = False
 _C.EVAL.TOPO_V2 = False
+_C.EVAL.TOPO_BEV = False
 # Step interval for sampling continuous-history RGB frames. Smaller value = denser
 # history (more LA input tokens, finer temporal context).
 _C.EVAL.HISTORY_INTERVAL = 2
