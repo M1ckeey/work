@@ -1,11 +1,15 @@
 """Fixed-budget egocentric rendering. Map x is east, positive yaw turns left."""
 import json
+from functools import lru_cache
 from math import cos, sin, radians
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-INK = "#152e43"
+PAPER = "#f4f8f8"
+RULE = "#d4e2e4"
+BADGES = {"LAST MOVE": "#00796e", "TASK START": "#7148ac", "JUNCTION": "#945408"}
+INK = "#132f3b"
 MUTED = "#506b80"
 ACTIVE = "#ce530c"
 BLUE = "#0068c5"
@@ -18,6 +22,7 @@ def ego(xy, pose):
     return dx*s-dy*c, -dx*c-dy*s
 
 
+@lru_cache(maxsize=16)
 def font(px):
     try:
         return ImageFont.truetype("DejaVuSans-Bold.ttf", px)
@@ -56,17 +61,64 @@ def _label_box(x, y, width, occupied, paths):
     raise ValueError("Waypoint labels exceed the fixed map canvas")
 
 
+def _draw_cards(im, d, data, visuals, width):
+    cards = data["cards"]
+    if not cards:
+        d.text((856,380), "No previous view", MUTED, font=font(15), anchor="mm")
+        return
+    d.line((width, 24, width, 744), RULE, 2)
+    height = [0, 344, 344, 234][len(cards)]
+    gap = 14
+    top = (768 - len(cards)*(height+gap) + gap)//2
+    for j, card in enumerate(cards):
+        y = top+j*(height+gap)
+        x = width+16
+        i = card["node"]
+        edge = data["edges"][i]
+        tag = "W"+str(data["nodes"][i]["waypoint"])
+        role = card["role"]
+        direction = edge.get("direction") if card["key"] == "direction" else "arrival"
+        d.rounded_rectangle((x,y,1008,y+height), 16, fill="white", outline=RULE, width=2)
+        d.rounded_rectangle((x+12,y+9,x+74,y+39), 8, fill=BADGES.get(role, MUTED))
+        d.text((x+43,y+24), tag, "white", font=font(18), anchor="mm")
+        d.text((x+84,y+24), role.title(), INK, font=font(15), anchor="lm")
+        d.text((994,y+24), (direction or "").upper(), MUTED, font=font(13), anchor="rm")
+        # Fit the stored caption without dropping the last word.
+        goal = " ".join(edge.get("goal", "").split())
+        for size in range(16, 9, -1):
+            f = font(size)
+            lines = [""]
+            for word in goal.split():
+                candidate = (lines[-1]+" "+word).strip()
+                if d.textlength(candidate, font=f) <= 980-x:
+                    lines[-1] = candidate
+                else:
+                    if lines[-1]:
+                        lines.append("")
+                    for ch in word:
+                        if d.textlength(lines[-1]+ch, font=f) > 980-x:
+                            lines.append("")
+                        lines[-1] += ch
+            if len(lines) <= 2:
+                break
+        caption = y+height-10-len(lines)*20
+        img = visuals[i][card["key"]].convert("RGB")
+        img.thumbnail((980-x, caption-y-54), Image.Resampling.LANCZOS)
+        im.paste(img, ((x+1008-img.width)//2, (y+48+caption-6-img.height)//2))
+        for row, line in enumerate(lines):
+            d.text((x+14,caption+20*row), line, INK, font=f, anchor="lt")
+
+
 def render(data, visuals):
     nodes = data["nodes"]
     pose = nodes[-1]["pose"]
-    im = Image.new("RGB", (1024, 768), "#f2f6fa")
+    im = Image.new("RGB", (1024, 768), PAPER)
     d = ImageDraw.Draw(im)
     small, normal = font(14), font(16)
 
     def text(x, y, label, color=INK, face=normal):
         d.text((x, y), label, fill=color, font=face)
 
-    d.rectangle((690, 0, 1024, 768), fill=INK)
     local = [ego(n["pose"], pose) for n in nodes]
     scale = min(95, 278/max([1]+[max(abs(a), abs(b)) for a,b in local]))
 
@@ -93,7 +145,8 @@ def render(data, visuals):
         return f"W{nodes[i]['waypoint']}"
 
     cards = data["cards"]
-    chosen = {c["node"] for c in cards}
+    badges = {c["node"]: BADGES.get(c["role"], MUTED) for c in cards}
+    chosen = set(badges)
     occupied = [(322,356,368,399)]
     paths = Image.new("L", (690,768))
     pen = ImageDraw.Draw(paths)
@@ -105,9 +158,10 @@ def render(data, visuals):
     for i, n in enumerate(nodes):
         groups.setdefault(n["place"], []).append(i)
         x,y = coords[i]
-        r = 8 if n["active"] else 5
+        r = 8 if n["active"] else 6
         color = ACTIVE if n["active"] else MUTED
-        d.ellipse((x-r,y-r,x+r,y+r),fill=color,outline="white",width=2)
+        d.ellipse((x-r,y-r,x+r,y+r),fill=color if n["active"] else PAPER,
+                  outline="white" if n["active"] else color,width=2)
         occupied.append((x-r,y-r,x+r,y+r))
     x,y = coords[data["start"]]
     d.ellipse((x-12,y-12,x+12,y+12),outline=ACTIVE,width=2)
@@ -126,26 +180,18 @@ def render(data, visuals):
             width = round(d.textlength(name, font=normal))+12
             box = _label_box(x,y,width,occupied,paths)
             occupied.append(box)
-            d.rounded_rectangle(box,5,fill="white")
-            text(box[0]+6,box[1]+3,name,color)
+            # Only highlight the chunk containing the card's waypoint ID.
+            badge = next((badges[i] for i in group[offset:offset+5] if i in badges), None)
+            d.rounded_rectangle(box, 7, fill=badge or "white", outline=badge or RULE)
+            d.text(((box[0]+box[2])//2, box[1]+12), name, fill="white" if badge else color,
+                   font=normal, anchor="mm")
 
     d.polygon([(345,359),(330,395),(345,389),(360,395)],fill=BLUE,outline="white")
     metres = next((x for x in (1,2,5,10,20,50) if x*scale >= 45),50)
-    d.line((510,733,510+metres*scale,733),fill=INK,width=3)
-    text(510,705,f"{metres} m",INK,small)
-    if not cards:
-        text(712,80,"No previous view", "white")
-    for j,card in enumerate(cards):
-        i = card["node"]
-        y = 24+j*246
-        edge = data["edges"][i]
-        view = edge["direction"] if card["key"] == "direction" else "arrival"
-        text(706,y,f"{label(i)}   {card['role']}   {view}", "#ffbf79",small)
-        raw = visuals[i][card["key"]].convert("RGB")
-        thumb = raw.copy()
-        thumb.thumbnail((300,176))
-        im.paste(thumb,(857-thumb.width//2,y+24+(176-thumb.height)//2))
-        text(706,y+202,edge["goal"][:31], "white",small)
+    end = 510 + round(metres*scale)
+    d.line([(510,726),(510,733),(end,733),(end,726)], fill=INK, width=3)
+    text(end+10,722,f"{metres} m",MUTED,small)
+    _draw_cards(im, d, data, visuals, 690)
     return im
 
 
